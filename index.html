@@ -117,7 +117,7 @@ body{background:radial-gradient(ellipse 80% 55% at 15% 0,var(--g1,#3a1020),trans
   <select id="stationSelect" aria-label="Select radio channel"></select>
   <button id="choosePlay">▶ PLAY STATION</button>
  </section>
- <div class="note" id="appStatus">📱 Install MACHANA FM on your device.</div>
+ <div class="note" id="appStatus">📱 Install MACHANA FM on your device. The app shell works offline; live radio needs an internet connection.<br><br><b>Streaming note:</b> Some stations have no public stream, and stream addresses can change or go offline. HTTPS pages block HTTP-only streams.</div>
 </main>
 <footer>© MACHANA FM · Sri Lanka Radio Network</footer>
 <audio id="audio" preload="none"></audio>
@@ -341,46 +341,40 @@ $("choosePlay").onclick = () => playStation(stationSelect.value);
 render();
 loadDirectory();
 
-// PWA install support: native prompt where available, clear manual steps elsewhere.
+// PWA install button
 let installPrompt = null;
 const installButton = $("installBtn");
+const installHelp = document.createElement("div");
+installHelp.style.cssText = "margin:10px auto 0;max-width:420px;font-size:13px;line-height:1.6;color:#ffb3ba";
+installButton.after(installHelp);
 const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+function hideInstall() { installButton.style.display = "none"; installHelp.textContent = ""; }
+function remember(v) { try { v ? localStorage.setItem("mfInstalled", "1") : localStorage.removeItem("mfInstalled"); } catch (e) {} }
+try { if (isStandalone || localStorage.getItem("mfInstalled")) hideInstall(); } catch (e) {}
+if (isStandalone) remember(true);
 
-if (isStandalone) {
-  installButton.textContent = "✓ MACHANA FM INSTALLED";
-  installButton.disabled = true;
-  installButton.style.opacity = ".75";
-}
 window.addEventListener("beforeinstallprompt", event => {
   event.preventDefault();
   installPrompt = event;
-  installButton.hidden = false;
+  // The browser only offers this when the app is not installed
+  remember(false);
+  installButton.style.display = "";
+  installHelp.textContent = "";
 });
 installButton.addEventListener("click", async () => {
-  if (isStandalone) return;
   if (installPrompt) {
-    installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
+    const prompt = installPrompt;
     installPrompt = null;
-    if (choice && choice.outcome === "accepted") {
-      installButton.textContent = "✓ INSTALLING MACHANA FM";
-    }
+    prompt.prompt();
+    const choice = await prompt.userChoice;
+    if (choice.outcome === "accepted") { remember(true); hideInstall(); }
     return;
   }
-  const ua = navigator.userAgent || "";
-  let instructions = "Install කිරීම සඳහා Browser menu (⋮) විවෘත කර ‘Install app’ හෝ ‘Add to Home screen’ තෝරන්න.";
-  if (/iphone|ipad|ipod/i.test(ua)) {
-    instructions = "iPhone/iPad: Safari හි Share බොත්තම තට්ටු කර ‘Add to Home Screen’ තෝරන්න.";
-  } else if (/android/i.test(ua)) {
-    instructions = "Android: Chrome හි ⋮ Menu එක විවෘත කර ‘Install app’ හෝ ‘Add to Home screen’ තෝරන්න. එම විකල්පය නොපෙනේ නම් පිටුව refresh කර ටික වේලාවකින් නැවත උත්සාහ කරන්න.";
-  }
-  $("appStatus").textContent = instructions + " Live Radio සඳහා Internet අවශ්‍යයි.";
+  installHelp.textContent = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    ? "Safari හි Share බොත්තම තට්ටු කර ‘Add to Home Screen’ තෝරන්න."
+    : "Browser menu (⋮) විවෘත කර ‘Install app’ හෝ ‘Add to Home screen’ තෝරන්න. දැනටමත් install කර ඇත්නම් app එක විවෘත කරන්න.";
 });
-window.addEventListener("appinstalled", () => {
-  installButton.textContent = "✓ MACHANA FM INSTALLED";
-  installButton.disabled = true;
-  $("appStatus").textContent = "MACHANA FM installed successfully. Live radio requires internet.";
-});
+window.addEventListener("appinstalled", () => { remember(true); hideInstall(); });
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(err => console.warn("PWA setup failed", err)));
 }
